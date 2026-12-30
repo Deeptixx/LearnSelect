@@ -4,15 +4,19 @@ import torch
 from data.cifar import load_cifar100
 from data.splits import make_splits
 from models.vit import ViT
-from train.loop import train
+from train.loop import train,evaluate 
 from utils.seed import set_seed
+from selection.subset import random_subset, balanced_subset
 
 p = argparse.ArgumentParser()
 p.add_argument("--epochs", type=int, default=50)
 p.add_argument("--batch", type=int, default=512)
 p.add_argument("--lr", type=float, default=1e-3)
 p.add_argument("--seed", type=int, default=0)
-p.add_argument("--name", default="baseline")
+p.add_argument("--name", default=None)
+p.add_argument("--strategy", choices=["full", "random", "balanced"], default="full")
+p.add_argument("--frac", type=float, default=1.0)
+p.add_argument("--same-steps", action="store_true")
 args = p.parse_args()
 
 set_seed(args.seed)
@@ -21,14 +25,25 @@ x, y = load_cifar100(True, device)
 splits = make_splits(y.cpu().numpy())
 train_idx = torch.tensor(splits.train, device=device)
 val_idx = torch.tensor(splits.val, device=device)
+if args.strategy != "full":
+    pick = {"random": random_subset, "balanced": balanced_subset}[args.strategy]
+    pos = pick(y[train_idx].cpu().numpy(), args.frac, args.seed)
+    train_idx = train_idx[torch.from_numpy(pos).to(device)]
+    if args.same_steps:                      # more epochs, so the step count roughly matches full data
+        args.epochs = round(args.epochs / args.frac)
+if args.name is None:
+    args.name = f"{args.strategy}_{round(args.frac * 100)}" + ("_steps" if args.same_steps else "")
 
 model = ViT().to(device)
 history, stats = train(model, x, y, train_idx, val_idx, args.epochs, args.batch, args.lr)
+xt, yt = load_cifar100(False, device)
+test_acc, test_f1 = evaluate(model, xt, yt)
 
 for d in ("results/runs", "results/scores"):
     pathlib.Path(d).mkdir(parents=True, exist_ok=True)
 run = dict(args=vars(args), history=history,
            total_train_seconds=sum(h["train_seconds"] for h in history),
-           peak_gpu_mb=torch.cuda.max_memory_allocated() / 1e6 if device.type == "cuda" else None)
+           peak_gpu_mb=torch.cuda.max_memory_allocated() / 1e6 if device.type == "cuda" else None,
+           test_acc=test_acc, test_f1=test_f1)
 pathlib.Path(f"results/runs/{args.name}_s{args.seed}.json").write_text(json.dumps(run, indent=2))
 np.savez_compressed(f"results/scores/{args.name}_s{args.seed}.npz", **stats)
