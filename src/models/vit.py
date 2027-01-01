@@ -44,9 +44,21 @@ class Block(nn.Module):
     def forward(self, x):
         x = x + self.attn(self.norm1(x))         # patches exchange information
         return x + self.mlp(self.norm2(x))       # each patch is processed on its own
+# change
+class ConvStem(nn.Module):
+    def __init__(self, dim=192):
+        super().__init__()
+        self.num_patches = 64
+        self.net = nn.Sequential(
+            nn.Conv2d(3, dim // 2, 3, 2, 1, bias=False), nn.BatchNorm2d(dim // 2), nn.GELU(),
+            nn.Conv2d(dim // 2, dim, 3, 2, 1, bias=False), nn.BatchNorm2d(dim), nn.GELU(),
+            nn.Conv2d(dim, dim, 1))
+
+    def forward(self, x):
+        return self.net(x).flatten(2).transpose(1, 2)
 
 class ViT(nn.Module):
-    def __init__(self, img_size=32, patch=4, dim=192, depth=6, heads=3, num_classes=100):
+    def __init__(self, img_size=32, patch=4, dim=192, depth=6, heads=3, num_classes=100,conv_stem=False):
         super().__init__()
         self.patch_embed = PatchEmbed(img_size, patch, dim)
         self.pos = nn.Parameter(torch.zeros(1, self.patch_embed.num_patches, dim))
@@ -54,6 +66,7 @@ class ViT(nn.Module):
         self.blocks = nn.ModuleList([Block(dim, heads) for _ in range(depth)])
         self.norm = nn.LayerNorm(dim)
         self.head = nn.Linear(dim, num_classes)
+        self.patch_embed = ConvStem(dim) if conv_stem else PatchEmbed(img_size, patch, dim)
 
     def features(self, x):                       # used later for scoring examples
         x = self.patch_embed(x) + self.pos
