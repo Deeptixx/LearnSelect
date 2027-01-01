@@ -62,5 +62,5 @@ run = dict(args=vars(args), history=history,
            test_acc=test_acc,
            test_f1=test_f1)
 
-pathlib.Path(f"{args.out}/{args.out}_s{args.seed}.json").write_text(json.dumps(run, indent=2))
+pathlib.Path(f"{args.out}/{args.name}_s{args.seed}.json").write_text(json.dumps(run, indent=2))
 np.savez_compressed(f"results/scores/{args.name}_s{args.seed}.npz", **stats)
