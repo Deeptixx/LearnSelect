@@ -12,7 +12,7 @@ for f in files:
         print("skipping old run:", f.name)
         continue
     rows.append(dict(strategy=r["args"]["strategy"], frac=r["args"]["frac"],
-                     val=r["history"][-1]["val_acc"]))
+                     val=r["history"][-1]["val_acc"],same_steps=r["args"].get("same_steps", False)))
 
-t = pd.DataFrame(rows).groupby(["strategy", "frac"])["val"].agg(["mean", "std", "count"])
+t = pd.DataFrame(rows).groupby(["strategy", "frac", "same_steps"])["val"].agg(["mean", "std", "count"])
 print(t.round(4))
